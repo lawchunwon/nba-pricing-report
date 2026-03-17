@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from pricing.spread_model import (
     TeamSnapshot,
+    _apply_flip_guard,
     apply_market_spread_shrinkage,
     compute_extreme_gap_adjustment,
     compute_favorite_cooldown_adjustment,
@@ -302,6 +303,76 @@ class PricingModelTests(unittest.TestCase):
     def test_normalize_player_name_strips_diacritics(self) -> None:
         self.assertEqual(normalize_player_name("Nikola Vučević"), normalize_player_name("Nikola Vucevic"))
         self.assertEqual(normalize_player_name("Nikola Topić"), normalize_player_name("Nikola Topic"))
+
+    def test_favorite_cooldown_zero_below_threshold(self) -> None:
+        result = compute_favorite_cooldown_adjustment(
+            8.0,
+            spread_possession_paint=0.0,
+            spread_injury_rotation=0.0,
+        )
+
+        self.assertEqual(result, 0.0)
+
+    def test_favorite_cooldown_quadratic_above_threshold(self) -> None:
+        result = compute_favorite_cooldown_adjustment(
+            12.0,
+            spread_possession_paint=0.0,
+            spread_injury_rotation=0.0,
+        )
+
+        self.assertAlmostEqual(result, -1.08, places=4)
+
+    def test_possession_paint_cap_is_3(self) -> None:
+        home = make_snapshot(
+            team_abbr="HOME",
+            oreb_rate=0.40,
+            dreb_rate=0.85,
+            reb_rate=0.65,
+            steal_rate=0.15,
+            paint_share=0.65,
+            tov_rate=0.08,
+        )
+        away = make_snapshot(
+            team_abbr="AWAY",
+            oreb_rate=0.18,
+            dreb_rate=0.58,
+            reb_rate=0.38,
+            steal_rate=0.05,
+            paint_share=0.30,
+            tov_rate=0.18,
+        )
+
+        result = price_spread(home, away)
+        self.assertLessEqual(abs(result["spread_possession_paint"]), 3.0)
+
+    def test_paint_share_fallback_discount(self) -> None:
+        home = make_snapshot(team_abbr="HOME", paint_share=0.50, paint_share_reliable=True)
+        away_unreliable = make_snapshot(team_abbr="AWAY", paint_share=0.40, paint_share_reliable=False)
+        away_reliable = make_snapshot(team_abbr="AWAY", paint_share=0.40, paint_share_reliable=True)
+
+        paint_edge_unreliable = price_spread(home, away_unreliable)["spread_paint_pressure_edge"]
+        paint_edge_reliable = price_spread(home, away_reliable)["spread_paint_pressure_edge"]
+
+        self.assertLess(abs(paint_edge_unreliable), abs(paint_edge_reliable))
+
+    def test_flip_guard_proportional_clamp(self) -> None:
+        result, applied = _apply_flip_guard(5.0, -0.5)
+
+        self.assertTrue(applied)
+        self.assertGreater(result, 0.0)
+        self.assertAlmostEqual(result, 0.5, places=4)
+
+    def test_high_confidence_no_flip_skips_stage_two_with_team_base(self) -> None:
+        result = apply_market_spread_shrinkage(4.0, -4.0, spread_team_base=2.5)
+
+        self.assertEqual(result["spread_edge_decay"], 0.0)
+
+    def test_stage_one_raw_share_cap_limits_shrinkage(self) -> None:
+        baseline_result = apply_market_spread_shrinkage(4.0, 0.0)
+        result = apply_market_spread_shrinkage(2.0, -3.0)
+
+        self.assertAlmostEqual(float(baseline_result["spread_market_shrinkage"]), -0.75, places=4)
+        self.assertLessEqual(abs(result["spread_market_shrinkage"]), 0.9 + 0.001)
 
 
 if __name__ == "__main__":

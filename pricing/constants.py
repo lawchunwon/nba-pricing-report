@@ -549,4 +549,6 @@ OUTPUT_FIELD_ORDER = [
     "edge_spread",
     "edge_total",
     "warnings",
+    "key_injuries_home",
+    "key_injuries_away",
 ]

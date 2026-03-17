@@ -233,6 +233,49 @@ def apply_market_metadata(result: PricingResult, market_line: MarketLine | None)
     return result
 
 
+def _extract_key_injuries(
+    injury_entries: list[InjuryEntry],
+    player_context: PlayerContext,
+    team_abbr: str,
+) -> list[dict]:
+    """Extract key injured players for human-readable output.
+
+    Filters: status in {Out, Doubtful, Questionable}, (is_core or player_value >= 0.35).
+    Returns up to 5 entries sorted by player_value descending.
+    """
+    team_players = player_context.team_players(team_abbr)
+    if team_players.empty:
+        return []
+
+    lookup = {}
+    for row in team_players.itertuples(index=False):
+        key = normalize_player_name(row.PLAYER_NAME)
+        lookup[key] = row
+
+    results = []
+    for entry in injury_entries:
+        if entry.status not in {"Out", "Doubtful", "Questionable"}:
+            continue
+        player_key = normalize_player_name(entry.player_name)
+        player_row = lookup.get(player_key)
+        if player_row is None:
+            continue
+        player_value = float(player_row.PLAYER_VALUE)
+        is_core = bool(player_row.IS_CORE)
+        if not (is_core or player_value >= 0.35):
+            continue
+        results.append({
+            "player": entry.player_name,
+            "status": entry.status,
+            "is_core": is_core,
+            "value": round(player_value, 4),
+            "role": str(player_row.BROAD_ROLE),
+        })
+
+    results.sort(key=lambda x: x["value"], reverse=True)
+    return results[:5]
+
+
 def price_single_game(
     game: GameInfo,
     player_context: PlayerContext,
@@ -258,6 +301,17 @@ def price_single_game(
         )
         warnings.extend(home_player_metrics.warnings)
         warnings.extend(away_player_metrics.warnings)
+
+        key_injuries_home = _extract_key_injuries(
+            injury_report.entries_for_team(game.home_team),
+            player_context,
+            game.home_team,
+        )
+        key_injuries_away = _extract_key_injuries(
+            injury_report.entries_for_team(game.away_team),
+            player_context,
+            game.away_team,
+        )
 
         home_snapshot = build_team_snapshot(game.home_team, team_stats, home_schedule, home_player_metrics)
         away_snapshot = build_team_snapshot(game.away_team, team_stats, away_schedule, away_player_metrics)
@@ -397,6 +451,8 @@ def price_single_game(
                 else None
             ),
             warnings=unique_warnings(warnings),
+            key_injuries_home=key_injuries_home,
+            key_injuries_away=key_injuries_away,
         )
     except Exception as exc:
         warnings.append(f"Pricing pipeline failed: {exc}")

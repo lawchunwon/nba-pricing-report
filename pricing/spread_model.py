@@ -143,7 +143,7 @@ def build_team_snapshot(
     reb_rate = _blended_rate(
         season=_row_value(season_adv, "REB_PCT", default=(reb / (2.0 * reb) if reb else 0.5)),
         recent=_row_value(last10_adv, "REB_PCT", default=(last10_reb / (2.0 * last10_reb) if last10_reb else 0.5)),
-    )
+    )  # TODO: fallback 0.5 is a neutral placeholder — rarely triggers but could use league avg
     tov_rate = _blended_rate(
         season=_row_value(season_adv, "TM_TOV_PCT", default=(tov / possessions if possessions else 0.0)),
         recent=_row_value(last10_adv, "TM_TOV_PCT", default=(last10_tov / last10_possessions if last10_possessions else 0.0)),
@@ -448,6 +448,8 @@ def _clip_abs(value: float, cap: float) -> float:
 
 
 def _blended_rate(*, season: float, recent: float, season_weight: float = 0.7) -> float:
+    # 0.7/0.3 season/recent split is intentional for possession/paint metrics (more stable
+    # than pace/efficiency). Pace uses 0.6/0.4 in total_model — different by design.
     return float(season_weight * season + (1.0 - season_weight) * recent)
 
 
