@@ -12,7 +12,10 @@ from pricing.spread_model import (
     compute_favorite_cooldown_adjustment,
     price_spread,
 )
-from pricing.player_model import normalize_player_name
+import pandas as pd
+
+from pricing.player_model import PlayerContext, build_team_player_metrics, normalize_player_name
+from pricing.providers import InjuryEntry
 from pricing.total_model import price_total
 from pricing.total_model import compute_dead_zone_total_offset, compute_total_uplift_cooldown_adjustment
 
@@ -231,6 +234,79 @@ class PricingModelTests(unittest.TestCase):
         total = price_total(home, away, 114.0, 1.0, date(2026, 3, 12))
         self.assertGreater(total["total_environment_uplift"], 0.0)
         self.assertEqual(total["total_base_offset"], 0.0)
+
+    def test_spread_returns_explanation_components(self) -> None:
+        home = make_snapshot(
+            team_abbr="HOME",
+            side_netrtg_split=3.5,
+            fg3a_rate=0.34,
+            days_rest=1,
+            travel_penalty=0.0,
+            player_form_shift=0.2,
+            spread_injury_cost=0.7,
+            netrtg_season=1.0,
+            netrtg_last10=6.0,
+        )
+        away = make_snapshot(
+            team_abbr="AWAY",
+            side_netrtg_split=1.0,
+            fg3a_rate=0.38,
+            days_rest=1,
+            travel_penalty=0.5,
+            player_form_shift=-0.3,
+            spread_injury_cost=0.2,
+            netrtg_season=5.0,
+            netrtg_last10=4.0,
+        )
+
+        result = price_spread(home, away)
+
+        self.assertAlmostEqual(result["spread_schedule_home_court"], 2.5, places=4)
+        self.assertAlmostEqual(result["spread_schedule_away_travel_bonus"], 0.15, places=4)
+        self.assertAlmostEqual(result["spread_matchup_fg3a_rate_diff"], -0.04, places=4)
+        self.assertAlmostEqual(result["spread_recent_team_adj"], 3.6, places=4)
+        self.assertAlmostEqual(result["spread_recent_player_adj"], 0.2, places=4)
+        self.assertAlmostEqual(result["spread_recent_form_pre_cap"], 3.8, places=4)
+
+    def test_build_team_player_metrics_exposes_injury_impact_players(self) -> None:
+        context = PlayerContext(
+            players=pd.DataFrame(
+                [
+                    {
+                        "TEAM_ABBREVIATION": "LAC",
+                        "PLAYER_NAME": "Kawhi Leonard",
+                        "PLAYER_VALUE": 0.55,
+                        "BROAD_ROLE": "shooter",
+                        "IS_CORE": True,
+                        "FORM_DELTA": 0.2,
+                    },
+                    {
+                        "TEAM_ABBREVIATION": "LAC",
+                        "PLAYER_NAME": "Sean Pedulla",
+                        "PLAYER_VALUE": 0.12,
+                        "BROAD_ROLE": "primary_creator",
+                        "IS_CORE": False,
+                        "FORM_DELTA": 0.0,
+                    },
+                ]
+            ),
+            freshness_score=1.0,
+            freshness_ok=True,
+            latest_extract_et=date(2026, 3, 15),
+        )
+
+        metrics = build_team_player_metrics(
+            context,
+            "LAC",
+            [
+                InjuryEntry("LAC", "Kawhi Leonard", "Out", "ankle", "SAS @ LAC"),
+                InjuryEntry("LAC", "Sean Pedulla", "Out", "two-way", "SAS @ LAC"),
+            ],
+        )
+
+        self.assertEqual(metrics.injury_impact_players[0]["player_name"], "Kawhi Leonard")
+        self.assertTrue(metrics.injury_impact_players[0]["is_core"])
+        self.assertIn("net_cost", metrics.injury_impact_players[0])
 
     def test_slow_elite_defense_environment_has_no_uplift(self) -> None:
         home = make_snapshot(

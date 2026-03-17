@@ -156,6 +156,104 @@ def strongest_total_drivers(row: dict[str, Any]) -> list[tuple[str, float]]:
     return sorted(drivers, key=lambda item: abs(item[1]), reverse=True)
 
 
+def injury_impact_players(row: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    value = row.get(key)
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def injury_player_text(player: dict[str, Any]) -> str:
+    name = str(player.get("player_name", "Unknown"))
+    status = str(player.get("status", "Unknown"))
+    role = str(player.get("role", "unknown"))
+    core_tag = "core" if bool(player.get("is_core")) else "depth"
+    net_cost = fmt_num(player.get("net_cost"), 4)
+    return f"`{name}`({status}/{core_tag}/{role}/spread {net_cost})"
+
+
+def core_injury_summary(row: dict[str, Any], team_key: str, player_key: str) -> str:
+    players = injury_impact_players(row, player_key)
+    if not players:
+        return f"`{row[team_key]}` 没有进入模型的伤病条目。"
+    core_players = [player for player in players if bool(player.get("is_core"))]
+    focus_players = core_players or players[:2]
+    joined = "、".join(injury_player_text(player) for player in focus_players)
+    prefix = "核心缺阵" if core_players else "主要伤病影响"
+    return f"`{row[team_key]}` {prefix}：{joined}"
+
+
+def spread_reason_lines(row: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    if row.get("spread_team_base_netrtg_diff") is not None:
+        lines.append(
+            f"- 赛季级底盘：`{fmt_signed(row.get('spread_team_base'))}`。"
+            f" `netrtg_diff = {fmt_signed(row.get('spread_team_base_netrtg_diff'))}`，"
+            f"`offrtg_diff = {fmt_signed(row.get('spread_team_base_offrtg_diff'))}`，"
+            f"`defrtg_diff = {fmt_signed(row.get('spread_team_base_defrtg_diff'))}`，"
+            f"`last10_netrtg_diff = {fmt_signed(row.get('spread_team_base_last10_netrtg_diff'))}`，"
+            f"`home_away_split_adj = {fmt_signed(row.get('spread_team_base_home_away_split_adj'))}`，"
+            f"`efg_edge = {fmt_signed(row.get('spread_team_base_efg_edge'))}`，"
+            f"`ft_edge = {fmt_signed(row.get('spread_team_base_ft_edge'))}`。"
+        )
+    if row.get("home_spread_injury_cost") is not None and row.get("away_spread_injury_cost") is not None:
+        lines.append(
+            f"- 核心球员伤病：`{fmt_signed(row.get('spread_injury_rotation'))}`。"
+            f" 主队伤病成本 `home = {fmt_num(row.get('home_spread_injury_cost'), 4)}`，"
+            f"客队伤病成本 `away = {fmt_num(row.get('away_spread_injury_cost'), 4)}`。"
+            f" {core_injury_summary(row, 'home_team', 'home_injury_impact_players')}；"
+            f"{core_injury_summary(row, 'away_team', 'away_injury_impact_players')}。"
+        )
+    if row.get("spread_matchup_fg3a_rate_diff") is not None:
+        lines.append(
+            f"- 三分出手率：`{fmt_signed(row.get('spread_matchup'))}`。"
+            f" `home_fg3a_rate = {fmt_num(row.get('home_fg3a_rate'), 4)}`，"
+            f"`away_fg3a_rate = {fmt_num(row.get('away_fg3a_rate'), 4)}`，"
+            f"diff `= {fmt_signed(row.get('spread_matchup_fg3a_rate_diff'), 4)}`，按 `x6` 计入当前项。"
+        )
+    if row.get("spread_recent_team_adj") is not None:
+        lines.append(
+            f"- 近期状态：`{fmt_signed(row.get('spread_recent_form'))}`。"
+            f" 团队近期修正 `= {fmt_signed(row.get('spread_recent_team_adj'))}`，"
+            f"球员近期修正 `= {fmt_signed(row.get('spread_recent_player_adj'))}`，"
+            f"pre-cap `= {fmt_signed(row.get('spread_recent_form_pre_cap'))}`，"
+            f"`home_player_form_shift = {fmt_signed(row.get('home_player_form_shift'), 4)}`，"
+            f"`away_player_form_shift = {fmt_signed(row.get('away_player_form_shift'), 4)}`。"
+        )
+    if row.get("spread_schedule_home_court") is not None:
+        lines.append(
+            f"- 主场/赛程优势：`{fmt_signed(row.get('spread_schedule'))}`。"
+            f" 主场 `= {fmt_signed(row.get('spread_schedule_home_court'))}`，"
+            f"休息差 `= {fmt_signed(row.get('spread_schedule_rest_edge'))}`，"
+            f"主队 B2B `= {fmt_signed(row.get('spread_schedule_home_b2b_penalty'))}`，"
+            f"客队 B2B `= {fmt_signed(row.get('spread_schedule_away_b2b_bonus'))}`，"
+            f"主队 travel `= {fmt_signed(row.get('spread_schedule_home_travel_penalty'))}`，"
+            f"客队 travel `= {fmt_signed(row.get('spread_schedule_away_travel_bonus'))}`，"
+            f"altitude `= {fmt_signed(row.get('spread_schedule_altitude'))}`。"
+        )
+    return lines
+
+
+def total_reason_line(row: dict[str, Any]) -> str:
+    return (
+        f"- 总分计算拆解：底盘 `{fmt_signed(row.get('total_base_total'))}`，"
+        f"出手/罚球结构 `{fmt_signed(row.get('total_shot_ft'))}`，"
+        f"环境抬升 `{fmt_signed(row.get('total_environment_uplift'))}`，"
+        f"伤病 `{fmt_signed(row.get('total_injury_rotation'))}`，"
+        f"赛程 `{fmt_signed(row.get('total_schedule'))}`，"
+        f"收官波动 `{fmt_signed(row.get('total_endgame_variance'))}`，"
+        f"最后得到 `{fmt_num(row.get('fair_total'))}`。"
+    )
+
+
+def concise_injury_names(row: dict[str, Any], key: str) -> str:
+    players = injury_impact_players(row, key)
+    if not players:
+        return "无明显模型伤病项"
+    focus = [player for player in players if bool(player.get("is_core"))] or players[:2]
+    return "、".join(str(player.get("player_name", "Unknown")) for player in focus)
+
+
 def spread_direction_text(row: dict[str, Any]) -> str:
     spread = float(row["fair_spread_home"])
     if spread > 0:
@@ -238,6 +336,7 @@ def detailed_section(row: dict[str, Any]) -> str:
     total_drivers = strongest_total_drivers(row)
     spread_bits = "，".join(f"{label} {fmt_signed(value)}" for label, value in spread_drivers[:3])
     total_bits = "，".join(f"{label} {fmt_signed(value)}" for label, value in total_drivers[:4])
+    explanation_lines = spread_reason_lines(row)
     return "\n".join(
         [
             f"## {row['away_team']} @ {row['home_team']}",
@@ -253,12 +352,16 @@ def detailed_section(row: dict[str, Any]) -> str:
             f"`spread_edge_decay = {fmt_signed(row.get('spread_edge_decay'), 4)}`，"
             f"最后落在 `{fmt_spread_label(row['home_team'], row.get('fair_spread_home'))}`。",
             "",
+            *explanation_lines,
+            "",
             total_direction_text(row),
             f"总分端最主要的驱动是：{total_bits}。"
             f" 其中 `expected_pace = {fmt_num(row.get('expected_pace'), 2)}`，"
             f"`expected_combined_efficiency = {fmt_num(row.get('expected_combined_efficiency'), 2)}`，"
             f"`opponent_defense_context = {fmt_signed(row.get('total_opponent_defense_context'))}`，"
             f"`recent_scoring_context = {fmt_signed(row.get('total_recent_scoring_context'))}`。",
+            "",
+            total_reason_line(row),
             "",
             confidence_text(row),
             "",
@@ -301,6 +404,22 @@ def user_section(row: dict[str, Any]) -> str:
             "",
             total_direction_text(row),
             total_take,
+            "",
+            "这场为什么是这个数：",
+            f"- 赛季底盘：`{fmt_signed(row.get('spread_team_base'))}`",
+            f"- 核心伤病：`{fmt_signed(row.get('spread_injury_rotation'))}`，"
+            f"{row['home_team']} 主要看 `{concise_injury_names(row, 'home_injury_impact_players')}`，"
+            f"{row['away_team']} 主要看 `{concise_injury_names(row, 'away_injury_impact_players')}`",
+            f"- 三分出手率：`{fmt_signed(row.get('spread_matchup'))}`",
+            f"- 近期状态：`{fmt_signed(row.get('spread_recent_form'))}`",
+            f"- 赛程/主场：`{fmt_signed(row.get('spread_schedule'))}`",
+            f"- 总分拆解：`{fmt_signed(row.get('total_base_total'))}`"
+            f" + `{fmt_signed(row.get('total_shot_ft'))}`"
+            f" + `{fmt_signed(row.get('total_environment_uplift'))}`"
+            f" + `{fmt_signed(row.get('total_injury_rotation'))}`"
+            f" + `{fmt_signed(row.get('total_schedule'))}`"
+            f" + `{fmt_signed(row.get('total_endgame_variance'))}`"
+            f" = `{fmt_num(row.get('fair_total'))}`",
             "",
             warning_line,
             "",

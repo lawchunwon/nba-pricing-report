@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Any
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -38,6 +39,7 @@ class TeamPlayerMetrics:
     total_injury_shift: float
     pace_injury_drag: float
     core_questionable_or_doubtful: int
+    injury_impact_players: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -189,6 +191,7 @@ def build_team_player_metrics(
             total_injury_shift=0.0,
             pace_injury_drag=0.0,
             core_questionable_or_doubtful=0,
+            injury_impact_players=[],
             warnings=warnings + [f"No player rows found for team {team_abbr}."],
         )
 
@@ -205,6 +208,7 @@ def build_team_player_metrics(
     role_pace_drags: dict[str, float] = {}
     role_absence_counts: dict[str, int] = {}
     core_questionable_or_doubtful = 0
+    injury_impact_players: list[dict[str, Any]] = []
 
     for entry in injury_entries:
         player_key = normalize_player_name(entry.player_name)
@@ -222,16 +226,35 @@ def build_team_player_metrics(
 
         role_spread_costs[role] = role_spread_costs.get(role, 0.0) + net_cost
         role_absence_counts[role] = role_absence_counts.get(role, 0) + 1
-        role_pace_drags[role] = role_pace_drags.get(role, 0.0) + _pace_role_weight(role) * net_cost
+        pace_drag = _pace_role_weight(role) * net_cost
+        role_pace_drags[role] = role_pace_drags.get(role, 0.0) + pace_drag
 
         if role == "primary_creator":
-            role_total_shifts[role] = role_total_shifts.get(role, 0.0) - 1.0 * net_cost
+            total_shift = -1.0 * net_cost
         elif role == "rim_protector":
-            role_total_shifts[role] = role_total_shifts.get(role, 0.0) + 1.0 * net_cost
+            total_shift = 1.0 * net_cost
         elif role == "shooter":
-            role_total_shifts[role] = role_total_shifts.get(role, 0.0) - 0.5 * net_cost
+            total_shift = -0.5 * net_cost
         else:
-            role_total_shifts[role] = role_total_shifts.get(role, 0.0) - 0.2 * net_cost
+            total_shift = -0.2 * net_cost
+        role_total_shifts[role] = role_total_shifts.get(role, 0.0) + total_shift
+
+        injury_impact_players.append(
+            {
+                "player_name": str(entry.player_name),
+                "status": str(entry.status),
+                "reason": str(entry.reason),
+                "role": role,
+                "is_core": bool(player_row.IS_CORE),
+                "player_value": round(player_value, 4),
+                "availability_penalty": round(float(penalty), 4),
+                "replacement_rate": round(float(replacement_rate), 4),
+                "role_weight": round(float(role_weight), 4),
+                "net_cost": round(float(net_cost), 4),
+                "total_shift": round(float(total_shift), 4),
+                "pace_drag": round(float(pace_drag), 4),
+            }
+        )
 
         if entry.status in {"Questionable", "Doubtful"} and bool(player_row.IS_CORE):
             core_questionable_or_doubtful += 1
@@ -246,6 +269,7 @@ def build_team_player_metrics(
         pace_injury_drag += role_pace_drags.get(role, 0.0) * multiplier
 
     pace_injury_drag = float(np.clip(pace_injury_drag, 0.0, PACE_INJURY_DRAG_CAP))
+    injury_impact_players.sort(key=lambda item: (bool(item["is_core"]), float(item["net_cost"])), reverse=True)
 
     return TeamPlayerMetrics(
         team_abbr=team_abbr,
@@ -254,6 +278,7 @@ def build_team_player_metrics(
         total_injury_shift=float(total_injury_shift),
         pace_injury_drag=pace_injury_drag,
         core_questionable_or_doubtful=core_questionable_or_doubtful,
+        injury_impact_players=injury_impact_players,
         warnings=warnings,
     )
 

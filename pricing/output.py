@@ -35,9 +35,42 @@ class PricingResult:
     expected_away_points: float | None = None
     spread_team_base_raw: float | None = None
     spread_team_base: float | None = None
+    spread_team_base_netrtg_diff: float | None = None
+    spread_team_base_offrtg_diff: float | None = None
+    spread_team_base_defrtg_diff: float | None = None
+    spread_team_base_last10_netrtg_diff: float | None = None
+    spread_team_base_home_away_split_adj: float | None = None
+    spread_team_base_efg_edge: float | None = None
+    spread_team_base_ft_edge: float | None = None
     spread_injury_rotation: float | None = None
+    home_spread_injury_cost: float | None = None
+    away_spread_injury_cost: float | None = None
+    home_total_injury_shift: float | None = None
+    away_total_injury_shift: float | None = None
+    home_pace_injury_drag: float | None = None
+    away_pace_injury_drag: float | None = None
+    home_injury_impact_players: list[dict[str, Any]] | None = None
+    away_injury_impact_players: list[dict[str, Any]] | None = None
     spread_schedule: float | None = None
+    home_days_rest: int | None = None
+    away_days_rest: int | None = None
+    home_recent_games_in_4_nights: int | None = None
+    away_recent_games_in_4_nights: int | None = None
+    home_is_b2b_second_leg: bool | None = None
+    away_is_b2b_second_leg: bool | None = None
+    home_travel_penalty: float | None = None
+    away_travel_penalty: float | None = None
+    spread_schedule_home_court: float | None = None
+    spread_schedule_rest_edge: float | None = None
+    spread_schedule_home_b2b_penalty: float | None = None
+    spread_schedule_away_b2b_bonus: float | None = None
+    spread_schedule_home_travel_penalty: float | None = None
+    spread_schedule_away_travel_bonus: float | None = None
+    spread_schedule_altitude: float | None = None
     spread_matchup: float | None = None
+    home_fg3a_rate: float | None = None
+    away_fg3a_rate: float | None = None
+    spread_matchup_fg3a_rate_diff: float | None = None
     spread_possession_paint_raw: float | None = None
     spread_oreb_matchup_adv: float | None = None
     spread_rebound_control_edge: float | None = None
@@ -46,6 +79,11 @@ class PricingResult:
     spread_paint_pressure_edge: float | None = None
     spread_possession_paint: float | None = None
     spread_recent_form: float | None = None
+    home_player_form_shift: float | None = None
+    away_player_form_shift: float | None = None
+    spread_recent_team_adj: float | None = None
+    spread_recent_player_adj: float | None = None
+    spread_recent_form_pre_cap: float | None = None
     total_base_total: float | None = None
     total_base_offset: float | None = None
     total_feature_adjustment: float | None = None
@@ -110,9 +148,50 @@ class PricingResult:
             "expected_away_points": self.expected_away_points,
             "spread_team_base_raw": self.spread_team_base_raw,
             "spread_team_base": self.spread_team_base,
+            "spread_team_base_netrtg_diff": self.spread_team_base_netrtg_diff,
+            "spread_team_base_offrtg_diff": self.spread_team_base_offrtg_diff,
+            "spread_team_base_defrtg_diff": self.spread_team_base_defrtg_diff,
+            "spread_team_base_last10_netrtg_diff": self.spread_team_base_last10_netrtg_diff,
+            "spread_team_base_home_away_split_adj": self.spread_team_base_home_away_split_adj,
+            "spread_team_base_efg_edge": self.spread_team_base_efg_edge,
+            "spread_team_base_ft_edge": self.spread_team_base_ft_edge,
             "spread_injury_rotation": self.spread_injury_rotation,
+            "home_spread_injury_cost": self.home_spread_injury_cost,
+            "away_spread_injury_cost": self.away_spread_injury_cost,
+            "home_total_injury_shift": self.home_total_injury_shift,
+            "away_total_injury_shift": self.away_total_injury_shift,
+            "home_pace_injury_drag": self.home_pace_injury_drag,
+            "away_pace_injury_drag": self.away_pace_injury_drag,
+            "home_injury_impact_players": (
+                self.home_injury_impact_players
+                if json_mode
+                else _serialize_injury_impact_players(self.home_injury_impact_players)
+            ),
+            "away_injury_impact_players": (
+                self.away_injury_impact_players
+                if json_mode
+                else _serialize_injury_impact_players(self.away_injury_impact_players)
+            ),
             "spread_schedule": self.spread_schedule,
+            "home_days_rest": self.home_days_rest,
+            "away_days_rest": self.away_days_rest,
+            "home_recent_games_in_4_nights": self.home_recent_games_in_4_nights,
+            "away_recent_games_in_4_nights": self.away_recent_games_in_4_nights,
+            "home_is_b2b_second_leg": self.home_is_b2b_second_leg,
+            "away_is_b2b_second_leg": self.away_is_b2b_second_leg,
+            "home_travel_penalty": self.home_travel_penalty,
+            "away_travel_penalty": self.away_travel_penalty,
+            "spread_schedule_home_court": self.spread_schedule_home_court,
+            "spread_schedule_rest_edge": self.spread_schedule_rest_edge,
+            "spread_schedule_home_b2b_penalty": self.spread_schedule_home_b2b_penalty,
+            "spread_schedule_away_b2b_bonus": self.spread_schedule_away_b2b_bonus,
+            "spread_schedule_home_travel_penalty": self.spread_schedule_home_travel_penalty,
+            "spread_schedule_away_travel_bonus": self.spread_schedule_away_travel_bonus,
+            "spread_schedule_altitude": self.spread_schedule_altitude,
             "spread_matchup": self.spread_matchup,
+            "home_fg3a_rate": self.home_fg3a_rate,
+            "away_fg3a_rate": self.away_fg3a_rate,
+            "spread_matchup_fg3a_rate_diff": self.spread_matchup_fg3a_rate_diff,
             "spread_possession_paint_raw": self.spread_possession_paint_raw,
             "spread_oreb_matchup_adv": self.spread_oreb_matchup_adv,
             "spread_rebound_control_edge": self.spread_rebound_control_edge,
@@ -121,6 +200,11 @@ class PricingResult:
             "spread_paint_pressure_edge": self.spread_paint_pressure_edge,
             "spread_possession_paint": self.spread_possession_paint,
             "spread_recent_form": self.spread_recent_form,
+            "home_player_form_shift": self.home_player_form_shift,
+            "away_player_form_shift": self.away_player_form_shift,
+            "spread_recent_team_adj": self.spread_recent_team_adj,
+            "spread_recent_player_adj": self.spread_recent_player_adj,
+            "spread_recent_form_pre_cap": self.spread_recent_form_pre_cap,
             "total_base_total": self.total_base_total,
             "total_base_offset": self.total_base_offset,
             "total_feature_adjustment": self.total_feature_adjustment,
@@ -161,6 +245,23 @@ class PricingResult:
         }
         record["warnings"] = list(dict.fromkeys(self.warnings)) if json_mode else " | ".join(dict.fromkeys(self.warnings))
         return record
+
+
+def _serialize_injury_impact_players(players: list[dict[str, Any]] | None) -> str:
+    if not players:
+        return ""
+    bits = []
+    for player in players:
+        name = str(player.get("player_name", "Unknown"))
+        status = str(player.get("status", "Unknown"))
+        role = str(player.get("role", "unknown"))
+        core_flag = "core" if bool(player.get("is_core")) else "depth"
+        net_cost = player.get("net_cost")
+        total_shift = player.get("total_shift")
+        spread_text = f"spread {float(net_cost):.4f}" if net_cost is not None else "spread n/a"
+        total_text = f"total {float(total_shift):+.4f}" if total_shift is not None else "total n/a"
+        bits.append(f"{name} ({status}, {core_flag}, {role}, {spread_text}, {total_text})")
+    return " | ".join(bits)
 
 
 def no_price_result(

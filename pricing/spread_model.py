@@ -256,18 +256,26 @@ def price_spread(home: TeamSnapshot, away: TeamSnapshot) -> dict[str, float]:
         SPREAD_CAPS["injury_rotation"],
     )
 
-    spread_schedule_raw = HOME_COURT_BASE + REST_EDGE_POINTS * (home.days_rest - away.days_rest)
-    if home.is_b2b_second_leg:
-        spread_schedule_raw -= B2B_SECOND_LEG_POINTS
-    if away.is_b2b_second_leg:
-        spread_schedule_raw += B2B_SECOND_LEG_POINTS
-    spread_schedule_raw -= 0.3 * home.travel_penalty
-    spread_schedule_raw += 0.3 * away.travel_penalty
-    if home.high_altitude:
-        spread_schedule_raw += ALTITUDE_POINTS
+    spread_schedule_home_court = float(HOME_COURT_BASE)
+    spread_schedule_rest_edge = float(REST_EDGE_POINTS * (home.days_rest - away.days_rest))
+    spread_schedule_home_b2b_penalty = float(-B2B_SECOND_LEG_POINTS if home.is_b2b_second_leg else 0.0)
+    spread_schedule_away_b2b_bonus = float(B2B_SECOND_LEG_POINTS if away.is_b2b_second_leg else 0.0)
+    spread_schedule_home_travel_penalty = float(-0.3 * home.travel_penalty)
+    spread_schedule_away_travel_bonus = float(0.3 * away.travel_penalty)
+    spread_schedule_altitude = float(ALTITUDE_POINTS if home.high_altitude else 0.0)
+    spread_schedule_raw = (
+        spread_schedule_home_court
+        + spread_schedule_rest_edge
+        + spread_schedule_home_b2b_penalty
+        + spread_schedule_away_b2b_bonus
+        + spread_schedule_home_travel_penalty
+        + spread_schedule_away_travel_bonus
+        + spread_schedule_altitude
+    )
     spread_schedule = float(np.clip(spread_schedule_raw, *SPREAD_CAPS["schedule"]))
 
-    spread_matchup = (home.fg3a_rate - away.fg3a_rate) * 6.0
+    spread_matchup_fg3a_rate_diff = home.fg3a_rate - away.fg3a_rate
+    spread_matchup = spread_matchup_fg3a_rate_diff * 6.0
 
     oreb_matchup_adv = (home.oreb_rate - (1.0 - away.dreb_rate)) - (away.oreb_rate - (1.0 - home.dreb_rate))
     rebound_control_edge = home.reb_rate - away.reb_rate
@@ -290,7 +298,8 @@ def price_spread(home: TeamSnapshot, away: TeamSnapshot) -> dict[str, float]:
 
     recent_team_adj = 0.6 * (netrtg_last10_diff - netrtg_diff)
     recent_player_adj = 0.4 * (home.player_form_shift - away.player_form_shift)
-    spread_recent_form = _clip_abs(recent_team_adj + recent_player_adj, SPREAD_CAPS["recent_form"])
+    spread_recent_form_pre_cap = recent_team_adj + recent_player_adj
+    spread_recent_form = _clip_abs(spread_recent_form_pre_cap, SPREAD_CAPS["recent_form"])
 
     raw_sum = (
         spread_team_base
@@ -310,9 +319,32 @@ def price_spread(home: TeamSnapshot, away: TeamSnapshot) -> dict[str, float]:
     return {
         "spread_team_base_raw": round(float(spread_team_base_raw), 4),
         "spread_team_base": round(float(spread_team_base), 4),
+        "spread_team_base_netrtg_diff": round(float(netrtg_diff), 4),
+        "spread_team_base_offrtg_diff": round(float(offrtg_diff), 4),
+        "spread_team_base_defrtg_diff": round(float(defrtg_diff), 4),
+        "spread_team_base_last10_netrtg_diff": round(float(netrtg_last10_diff), 4),
+        "spread_team_base_home_away_split_adj": round(float(home_away_split_adj), 4),
+        "spread_team_base_efg_edge": round(float(efg_edge), 4),
+        "spread_team_base_ft_edge": round(float(ft_edge), 4),
         "spread_injury_rotation": round(float(spread_injury_rotation), 4),
+        "home_spread_injury_cost": round(float(home.spread_injury_cost), 4),
+        "away_spread_injury_cost": round(float(away.spread_injury_cost), 4),
+        "home_total_injury_shift": round(float(home.total_injury_shift), 4),
+        "away_total_injury_shift": round(float(away.total_injury_shift), 4),
+        "home_pace_injury_drag": round(float(home.pace_injury_drag), 4),
+        "away_pace_injury_drag": round(float(away.pace_injury_drag), 4),
         "spread_schedule": round(float(spread_schedule), 4),
+        "spread_schedule_home_court": round(float(spread_schedule_home_court), 4),
+        "spread_schedule_rest_edge": round(float(spread_schedule_rest_edge), 4),
+        "spread_schedule_home_b2b_penalty": round(float(spread_schedule_home_b2b_penalty), 4),
+        "spread_schedule_away_b2b_bonus": round(float(spread_schedule_away_b2b_bonus), 4),
+        "spread_schedule_home_travel_penalty": round(float(spread_schedule_home_travel_penalty), 4),
+        "spread_schedule_away_travel_bonus": round(float(spread_schedule_away_travel_bonus), 4),
+        "spread_schedule_altitude": round(float(spread_schedule_altitude), 4),
         "spread_matchup": round(float(spread_matchup), 4),
+        "home_fg3a_rate": round(float(home.fg3a_rate), 4),
+        "away_fg3a_rate": round(float(away.fg3a_rate), 4),
+        "spread_matchup_fg3a_rate_diff": round(float(spread_matchup_fg3a_rate_diff), 4),
         "spread_possession_paint_raw": round(float(spread_possession_paint_raw), 4),
         "spread_oreb_matchup_adv": round(float(oreb_matchup_adv), 4),
         "spread_rebound_control_edge": round(float(rebound_control_edge), 4),
@@ -321,6 +353,11 @@ def price_spread(home: TeamSnapshot, away: TeamSnapshot) -> dict[str, float]:
         "spread_paint_pressure_edge": round(float(paint_pressure_edge), 4),
         "spread_possession_paint": round(float(spread_possession_paint), 4),
         "spread_recent_form": round(float(spread_recent_form), 4),
+        "home_player_form_shift": round(float(home.player_form_shift), 4),
+        "away_player_form_shift": round(float(away.player_form_shift), 4),
+        "spread_recent_team_adj": round(float(recent_team_adj), 4),
+        "spread_recent_player_adj": round(float(recent_player_adj), 4),
+        "spread_recent_form_pre_cap": round(float(spread_recent_form_pre_cap), 4),
         "spread_extreme_gap_adjustment": round(float(spread_extreme_gap_adjustment), 4),
         "spread_favorite_cooldown": round(float(spread_favorite_cooldown), 4),
         "fair_spread_home_raw": round(float(fair_spread_home_raw), 4),
